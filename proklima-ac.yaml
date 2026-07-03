@@ -137,9 +137,54 @@ sensor:
     name: Uptime
     update_interval: 60s
 
+# Phone-friendly mirror resync via the web UI: set the four fields to what
+# the physical panel shows, then press "Apply Sync". Same effect as the
+# sync_state API service — for when no computer is around.
+select:
+  - platform: template
+    name: "Sync Mode"
+    id: sync_mode
+    options: ["cool", "dehumidify", "fan"]
+    initial_option: "cool"
+    optimistic: true
+    entity_category: config
+
+number:
+  - platform: template
+    name: "Sync Setpoint"
+    id: sync_setpoint
+    min_value: 16
+    max_value: 31
+    step: 1
+    initial_value: 21
+    optimistic: true
+    entity_category: config
+
+switch:
+  - platform: template
+    name: "Sync Power On"
+    id: sync_power
+    optimistic: true
+    entity_category: config
+  - platform: template
+    name: "Sync Fan High"
+    id: sync_fan
+    optimistic: true
+    entity_category: config
+
 button:
   - platform: restart
     name: Restart
+  - platform: template
+    name: "Apply Sync"
+    entity_category: config
+    on_press:
+      - lambda: |-
+          int mode_idx = 0;
+          if (id(sync_mode).state == "dehumidify") mode_idx = 1;
+          else if (id(sync_mode).state == "fan") mode_idx = 2;
+          id(ac_mirror)->sync_state(id(sync_power).state, mode_idx,
+                                    id(sync_fan).state, (int) id(sync_setpoint).state);
 
 # Passive state mirror: replicates the power board's state machine by
 # listening to key events on wire 1 (see components/jhs_ac/). Read-only until
