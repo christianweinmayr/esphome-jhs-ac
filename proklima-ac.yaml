@@ -1,0 +1,152 @@
+# ProKlima JHS-A016-09KR2/A — phase 2: pulse-protocol sniffer (protocol cracked)
+# Wire 1 (dashes) -> divider -> GPIO16 | Wire 4 (dots) -> divider -> GPIO17
+# Listen-only wiring: 10k series resistors prevent driving the bus.
+# ESP powered from separate USB PSU (AC's aux rail can't handle it — E3).
+
+esphome:
+  name: proklima-ac
+  friendly_name: ProKlima AC
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+  custom_services: true
+  # Resync the mirror to the physical panel state (read it off the unit):
+  # mode_idx 0=cool 1=dehumidify 2=fan
+  services:
+    - service: sync_state
+      variables:
+        power: bool
+        mode_idx: int
+        fan_high: bool
+        setpoint: int
+      then:
+        - lambda: id(ac_mirror)->sync_state(power, mode_idx, fan_high, setpoint);
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # The AC's aux 5V rail cannot power the ESP at all (E3 + boot loop even at
+  # 8.5dB TX) — ESP runs from a separate USB PSU instead; VIN wire disconnected
+  # and insulated. Full TX power is fine on USB.
+  ap:
+    ssid: "ProKlima Fallback"
+    password: !secret ota_password
+
+captive_portal:
+
+# Standalone control UI at http://proklima-ac.local — no Home Assistant needed.
+web_server:
+  version: 3
+
+# Bridge to Homebridge (mqttthing) via mosquitto on the Klipper Pi.
+# Climate topics: proklima-ac/climate/proklima_ac/{mode,target_temperature,fan_mode,action}/{state,command}
+mqtt:
+  broker: !secret mqtt_host
+  username: !secret mqtt_user
+  password: !secret mqtt_password
+  topic_prefix: proklima-ac
+  discovery: false
+
+# Wire 1 carries an IR-remote-style pulse train (not UART!): ~4.5ms leader,
+# then 24 bits pulse-distance coded (~237us mark; space ~263us=0 / ~763us=1),
+# plus a 2-bit "01" trailer. DECODED frame format (panel -> power board):
+#   [0x30 addr] [key code] [checksum = 0x8A + key] [01]
+# Key codes: 00=heartbeat(~9.5s) 01=mode 02=temp- 03=power 04=timer
+#            05=fan 07=sleep 08=temp+
+# Panel sends KEY EVENTS, not state — the power board owns the state machine.
+remote_receiver:
+  - id: rx_bus_a  # wire 1 (dashes) — dump tag "remote.pronto"
+    pin:
+      number: GPIO16
+      inverted: true  # line idles high (~5V), pulses low
+      allow_other_uses: true
+    dump:
+      - pronto
+    tolerance: 25%
+    idle: 25ms
+    # Classic ESP32 RMT has 512 symbols TOTAL (8 blocks x 64) shared by all
+    # channels — budget: 256 here + 64 on rx_bus_b + 64 TX + headroom.
+    # (1024 exceeded the hardware and silently killed reception. One frame
+    # is ~54 symbols, so 256 ≈ 4.7 frames of burst headroom.)
+    rmt_symbols: 256
+  - id: rx_bus_b  # wire 4 (dots) — dump tag "remote.raw" (distinguishes buses)
+    # Wire 4 idles LOW (0V at harness, measured) — opposite polarity to wire 1.
+    pin:
+      number: GPIO17
+      inverted: false
+      allow_other_uses: true
+    dump:
+      - raw
+    tolerance: 25%
+    idle: 25ms
+    rmt_symbols: 64
+
+# Injection stage: GPIO25 -> 1k -> PN2222 base, emitter -> GND, collector ->
+# wire 1. GPIO high = line pulled low (mark). Harmless while unconnected.
+remote_transmitter:
+  - id: tx_bus_a
+    pin: GPIO25
+    carrier_duty_percent: 100%
+    rmt_symbols: 64
+
+# Wire 4 may be a slow status flag (tank full? compressor?) rather than a
+# pulse bus — log level changes too. Wire 1 level exposed for the pull-up
+# strength test (hold ~1k from wire 1 to GND; level must drop to OFF).
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO17
+      allow_other_uses: true
+    name: "Wire 4 Level"
+  - platform: gpio
+    pin:
+      number: GPIO16
+      allow_other_uses: true
+    name: "Wire 1 Level"
+    filters:
+      # Protocol frames pull the line low for ~20ms bursts — only report a
+      # sustained low (the pull-up strength test) or sustained high.
+      - delayed_off: 500ms
+      - delayed_on: 500ms
+
+# Handy while sniffing: confirms the ESP stays alive and WiFi is healthy
+# even when the AC compressor kicks in (rail sag check).
+sensor:
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
+    update_interval: 60s
+
+button:
+  - platform: restart
+    name: Restart
+
+# Passive state mirror: replicates the power board's state machine by
+# listening to key events on wire 1 (see components/jhs_ac/). Read-only until
+# the open-drain injection stage is installed.
+climate:
+  - platform: jhs_ac
+    id: ac_mirror
+    name: ""
+    receiver_id: rx_bus_a
+    transmitter_id: tx_bus_a
