@@ -1,7 +1,7 @@
 # ESPHome for ProKlima / JHS portable air conditioners
 
 Local, cloud-free smart control for the **ProKlima JHS-A016-09KR2/A** portable AC
-(sold by Bauhaus, manufactured by Zhongshan JHS) — and likely other JHS-built
+(sold by Bauhaus, manufactured by Dongguan JHS Electrical Co., Ltd.) — and likely other JHS-built
 units — via an ESP32 soldered into the AC's internal wiring. Ends up as a real
 climate entity in Home Assistant, a standalone web UI, and/or an Apple Home
 thermostat via Homebridge + MQTT. No cloud, no vendor app.

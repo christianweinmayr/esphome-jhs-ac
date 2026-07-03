@@ -2,7 +2,7 @@
 
 ## Goal
 
-Local (no cloud) control of a **ProKlima JHS-A016-09KR2/A** ("Zircon", Bauhaus, manufactured by Zhongshan JHS — *not* Midea, despite earlier assumption) via an ESP32 tapped into the AC's internal serial link. Target chain: ESPHome → Home Assistant climate entity → HomeKit Bridge → Apple Home.
+Local (no cloud) control of a **ProKlima JHS-A016-09KR2/A** ("Zircon", Bauhaus, manufactured by Dongguan JHS Electrical Co., Ltd. — *not* Midea, despite earlier assumption) via an ESP32 tapped into the AC's internal serial link. Target chain: ESPHome → Home Assistant climate entity → HomeKit Bridge → Apple Home.
 
 ## STATUS 2026-07-03: ✅ WORKING — full control + state mirror live in Home Assistant
 
