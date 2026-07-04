@@ -1,45 +1,95 @@
 {
-  "_comment": "homebridge-mqttthing HeaterCooler accessory for the ProKlima AC. Add to the 'accessories' array of your Homebridge config.json and adjust url/username/password. Topics assume esphome name 'proklima-ac' with topic_prefix 'proklima-ac'.",
-  "accessory": "mqttthing",
-  "type": "heaterCooler",
-  "name": "Klimaanlage",
-  "url": "mqtt://localhost:1883",
-  "username": "smarthome",
-  "password": "your-mqtt-password",
-  "topics": {
-    "setActive": {
-      "topic": "proklima-ac/climate/proklima_ac/mode/command",
-      "apply": "return message ? 'cool' : 'off';"
+  "_comment": "Three homebridge-mqttthing accessories for the ProKlima AC: HeaterCooler (cooling), fan tile (fan-only mode), switch (dehumidify). Add all three to the 'accessories' array of your Homebridge config.json. Requires mqttthing <=1.1.47 on Homebridge <1.11.",
+  "accessories": [
+    {
+      "accessory": "mqttthing",
+      "type": "heaterCooler",
+      "name": "Klimaanlage",
+      "url": "mqtt://localhost:1883",
+      "username": "smarthome",
+      "password": "your-mqtt-password",
+      "topics": {
+        "setActive": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/command",
+          "apply": "return message ? 'cool' : 'off';"
+        },
+        "getActive": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/state",
+          "apply": "return message == 'cool';"
+        },
+        "getCurrentHeaterCoolerState": {
+          "topic": "proklima-ac/climate/proklima_ac/action/state",
+          "apply": "if (message == 'cooling') return 'COOLING'; if (message == 'off') return 'INACTIVE'; return 'IDLE';"
+        },
+        "setTargetHeaterCoolerState": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/command",
+          "apply": "return 'cool';"
+        },
+        "getTargetHeaterCoolerState": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/state",
+          "apply": "return 'COOL';"
+        },
+        "setCoolingThresholdTemperature": "proklima-ac/climate/proklima_ac/target_temperature/command",
+        "getCoolingThresholdTemperature": "proklima-ac/climate/proklima_ac/target_temperature/state",
+        "getCurrentTemperature": "proklima-ac/climate/proklima_ac/target_temperature/state",
+        "setRotationSpeed": {
+          "topic": "proklima-ac/climate/proklima_ac/fan_mode/command",
+          "apply": "return message > 50 ? 'high' : 'low';"
+        },
+        "getRotationSpeed": {
+          "topic": "proklima-ac/climate/proklima_ac/fan_mode/state",
+          "apply": "return message == 'high' ? 100 : 50;"
+        }
+      },
+      "restrictHeaterCoolerState": [
+        2
+      ],
+      "minTemperature": 16,
+      "maxTemperature": 31
     },
-    "getActive": {
-      "topic": "proklima-ac/climate/proklima_ac/mode/state",
-      "apply": "return message != 'off';"
+    {
+      "accessory": "mqttthing",
+      "type": "fan",
+      "name": "Ventilator",
+      "url": "mqtt://localhost:1883",
+      "username": "smarthome",
+      "password": "your-mqtt-password",
+      "topics": {
+        "setOn": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/command",
+          "apply": "return message ? 'fan_only' : 'off';"
+        },
+        "getOn": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/state",
+          "apply": "return message == 'fan_only';"
+        },
+        "setRotationSpeed": {
+          "topic": "proklima-ac/climate/proklima_ac/fan_mode/command",
+          "apply": "return message > 50 ? 'high' : 'low';"
+        },
+        "getRotationSpeed": {
+          "topic": "proklima-ac/climate/proklima_ac/fan_mode/state",
+          "apply": "return message == 'high' ? 100 : 50;"
+        }
+      }
     },
-    "getCurrentHeaterCoolerState": {
-      "topic": "proklima-ac/climate/proklima_ac/action/state",
-      "apply": "if (message == 'cooling') return 'COOLING'; if (message == 'off') return 'INACTIVE'; return 'IDLE';"
-    },
-    "setTargetHeaterCoolerState": {
-      "topic": "proklima-ac/climate/proklima_ac/mode/command",
-      "apply": "return 'cool';"
-    },
-    "getTargetHeaterCoolerState": {
-      "topic": "proklima-ac/climate/proklima_ac/mode/state",
-      "apply": "return 'COOL';"
-    },
-    "setCoolingThresholdTemperature": "proklima-ac/climate/proklima_ac/target_temperature/command",
-    "getCoolingThresholdTemperature": "proklima-ac/climate/proklima_ac/target_temperature/state",
-    "getCurrentTemperature": "proklima-ac/climate/proklima_ac/target_temperature/state",
-    "setRotationSpeed": {
-      "topic": "proklima-ac/climate/proklima_ac/fan_mode/command",
-      "apply": "return message > 50 ? 'high' : 'low';"
-    },
-    "getRotationSpeed": {
-      "topic": "proklima-ac/climate/proklima_ac/fan_mode/state",
-      "apply": "return message == 'high' ? 100 : 50;"
+    {
+      "accessory": "mqttthing",
+      "type": "switch",
+      "name": "Entfeuchter",
+      "url": "mqtt://localhost:1883",
+      "username": "smarthome",
+      "password": "your-mqtt-password",
+      "topics": {
+        "setOn": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/command",
+          "apply": "return message ? 'dry' : 'off';"
+        },
+        "getOn": {
+          "topic": "proklima-ac/climate/proklima_ac/mode/state",
+          "apply": "return message == 'dry';"
+        }
+      }
     }
-  },
-  "restrictHeaterCoolerState": [2],
-  "minTemperature": 16,
-  "maxTemperature": 31
+  ]
 }
