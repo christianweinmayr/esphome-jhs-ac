@@ -24,6 +24,9 @@ api:
   encryption:
     key: !secret api_encryption_key
   custom_services: true
+  # No HA at home — nothing holds a native-API connection. Without this the
+  # ESP reboots every 15 min ("No clients; rebooting").
+  reboot_timeout: 0s
   # Resync the mirror to the physical panel state (read it off the unit):
   # mode_idx 0=cool 1=dehumidify 2=fan
   services:
