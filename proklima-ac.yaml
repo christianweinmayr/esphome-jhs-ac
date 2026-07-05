@@ -44,14 +44,27 @@ ota:
     password: !secret ota_password
 
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  # Both known locations compiled in — the ESP joins whichever it finds.
+  # Portal-entered credentials are only a last resort (they get invalidated
+  # whenever this wifi block changes!).
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+    - ssid: !secret wifi_ssid_home
+      password: !secret wifi_password_home
   # The AC's aux 5V rail cannot power the ESP at all (E3 + boot loop even at
   # 8.5dB TX) — ESP runs from a separate USB PSU instead; VIN wire disconnected
   # and insulated. Full TX power is fine on USB.
+  #
+  # Post-OTA reboots sometimes fail to rejoin (marginal RF next to the AC
+  # chassis) and the device got stuck in fallback-AP mode for hours. Recover
+  # aggressively: give STA 3 min before raising the AP, hard-reboot after
+  # 10 min without WiFi.
+  reboot_timeout: 10min
   ap:
     ssid: "ProKlima Fallback"
     password: !secret ota_password
+    ap_timeout: 3min
 
 captive_portal:
 
@@ -67,6 +80,9 @@ mqtt:
   password: !secret mqtt_password
   topic_prefix: proklima-ac
   discovery: false
+  # Second safety net: reboot if the broker is unreachable for 10 min even
+  # with WiFi up (covers half-broken connectivity states).
+  reboot_timeout: 10min
 
 # Wire 1 carries an IR-remote-style pulse train (not UART!): ~4.5ms leader,
 # then 24 bits pulse-distance coded (~237us mark; space ~263us=0 / ~763us=1),
@@ -130,6 +146,17 @@ binary_sensor:
       - delayed_off: 500ms
       - delayed_on: 500ms
 
+# Post-mortem instrumentation for the 2026-07-04 freeze: reset reason tells
+# us what preceded a recovery; heap trend reveals leaks before they wedge
+# the device.
+debug:
+  update_interval: 60s
+
+text_sensor:
+  - platform: debug
+    reset_reason:
+      name: "Reset Reason"
+
 # Handy while sniffing: confirms the ESP stays alive and WiFi is healthy
 # even when the AC compressor kicks in (rail sag check).
 sensor:
@@ -139,6 +166,11 @@ sensor:
   - platform: uptime
     name: Uptime
     update_interval: 60s
+  - platform: debug
+    free:
+      name: "Heap Free"
+    loop_time:
+      name: "Loop Time"
 
 # Phone-friendly mirror resync via the web UI: set the four fields to what
 # the physical panel shows, then press "Apply Sync". Same effect as the
